@@ -1,0 +1,36 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buka ZIP pembaruan jika ada
+        run: |
+          if [ -f vinkualitashd.zip ]; then unzip -o vinkualitashd.zip -x '.github/*'; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Buat file Android yang belum ada
+        run: |
+          flutter create --platforms android --org com.vinkualitashd --project-name vinkualitashd .
+          rm -f test/widget_test.dart
+          sed -i 's/flutter\.minSdkVersion/24/' android/app/build.gradle.kts
+      - run: flutter pub get
+      - run: flutter build apk --release --target-platform android-arm,android-arm64
+      - name: Pastikan APK berisi library 32-bit dan 64-bit
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          unzip -l $APK | grep "lib/"
+          for abi in armeabi-v7a arm64-v8a; do
+            unzip -l $APK | grep -E "lib/$abi/libflutter\.so"
+            unzip -l $APK | grep -E "lib/$abi/libavcodec(_neon)?\.so"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vinkualitashd-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
